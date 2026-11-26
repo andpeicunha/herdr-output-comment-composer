@@ -86,10 +86,15 @@ While the comment box is open:
 
 | Key | Action |
 | --- | --- |
-| `Enter` | New line |
-| `Ctrl+S` | Save the comment and close the box |
+| `Enter` or `Ctrl+S` | Save the comment and close the box |
+| `Shift+Enter` | New line (`Option+Enter` and `Ctrl+J` also work) |
+| `Ctrl+←` / `Ctrl+→`, `Option+←` / `Option+→` | Move by word |
 | `Ctrl+U` | Clear the current line |
 | `Esc` | Cancel; asks before discarding changes |
+
+`Shift+Enter` needs a terminal that supports the kitty keyboard protocol
+(Ghostty, kitty, WezTerm, ...); the box turns it on while it is open and off on
+exit. Elsewhere use `Option+Enter` or `Ctrl+J`.
 
 Use your terminal's paste shortcut, usually `Ctrl+Shift+V`, inside the comment
 box.

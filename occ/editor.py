@@ -2,6 +2,10 @@
 from __future__ import annotations
 
 
+def _is_word(char: str) -> bool:
+    return char.isalnum() or char == "_"
+
+
 class TextBuffer:
     """Multi-line text with a cursor; the comment editor's pure editing model."""
 
@@ -53,6 +57,36 @@ class TextBuffer:
         if self.col < len(self.lines[self.row]):
             self.col += 1
         elif self.row + 1 < len(self.lines):
+            self.row += 1
+            self.col = 0
+
+    def move_word_left(self) -> None:
+        """Readline-like: skip separators, then the word; crosses lines."""
+        while True:
+            line = self.lines[self.row]
+            while self.col > 0 and not _is_word(line[self.col - 1]):
+                self.col -= 1
+            if self.col > 0:
+                while self.col > 0 and _is_word(line[self.col - 1]):
+                    self.col -= 1
+                return
+            if self.row == 0:
+                return
+            self.row -= 1
+            self.col = len(self.lines[self.row])
+
+    def move_word_right(self) -> None:
+        """Readline-like: skip separators, then the word; crosses lines."""
+        while True:
+            line = self.lines[self.row]
+            while self.col < len(line) and not _is_word(line[self.col]):
+                self.col += 1
+            if self.col < len(line):
+                while self.col < len(line) and _is_word(line[self.col]):
+                    self.col += 1
+                return
+            if self.row + 1 >= len(self.lines):
+                return
             self.row += 1
             self.col = 0
 

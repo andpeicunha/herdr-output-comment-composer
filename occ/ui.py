@@ -20,7 +20,7 @@ from herdr_shared_ui.mermaid import (
 
 from .editor import TextBuffer, needs_close_confirmation, needs_discard_confirmation
 from .refocus import install_redraw_handler, register_pane, unregister_pane
-from .keys import ALT_DOWN, ALT_UP, read_key
+from .keys import ALT_DOWN, ALT_UP, KITTY_DISABLE, KITTY_ENABLE, read_editor_key, read_key
 from .help import COMPOSER_HELP, clamp_scroll, help_layout
 from .herdr_io import copy_text_to_clipboard, fetch_snapshot, send_comments
 from .layout import (
@@ -54,19 +54,25 @@ from .settings import next_theme, save_theme, selected_theme
 _COMMENT_BOX_HEIGHT = 5
 
 
-_EDITOR_KEYS = {
-    "\n": TextBuffer.newline,
-    "\r": TextBuffer.newline,
-    curses.KEY_ENTER: TextBuffer.newline,
-    "\b": TextBuffer.backspace,
-    "\x7f": TextBuffer.backspace,
-    curses.KEY_BACKSPACE: TextBuffer.backspace,
-    "\x15": TextBuffer.clear_line,  # Ctrl+U
-    curses.KEY_LEFT: TextBuffer.move_left,
-    curses.KEY_RIGHT: TextBuffer.move_right,
-    curses.KEY_UP: TextBuffer.move_up,
-    curses.KEY_DOWN: TextBuffer.move_down,
+_EDITOR_ACTIONS = {
+    "newline": TextBuffer.newline,
+    "backspace": TextBuffer.backspace,
+    "clear_line": TextBuffer.clear_line,
+    "left": TextBuffer.move_left,
+    "right": TextBuffer.move_right,
+    "up": TextBuffer.move_up,
+    "down": TextBuffer.move_down,
+    "word_left": TextBuffer.move_word_left,
+    "word_right": TextBuffer.move_word_right,
 }
+
+
+def _write_tty(sequence: str) -> None:
+    """Write a control sequence straight to the terminal, bypassing curses' buffer."""
+    try:
+        os.write(1, sequence.encode())
+    except OSError:
+        pass
 
 
 class Composer:
@@ -537,7 +543,7 @@ class Composer:
             visual_rows[self.edit_top : self.edit_top + inner_height], 1
         ):
             safe_addnstr(screen, top + offset, 2, text, inner_width)
-        help_text = " Ctrl+S save · Ctrl+U clear · Enter newline · Esc cancel "
+        help_text = " Enter save · Shift+Enter newline · Ctrl+U clear · Esc cancel "
         safe_addnstr(screen, height - 1, 2, help_text, width - 4, self.style("muted"))
         try:
             screen.move(top + 1 + cursor_row - self.edit_top, 2 + min(cursor_col, inner_width - 1))
@@ -587,28 +593,35 @@ class Composer:
             self.span_end = selection[1]
         self.selection_anchor = None
         curses.curs_set(1)
+        curses.nonl()  # Enter must arrive as "\r", distinct from Ctrl+J ("\n")
+        _write_tty(KITTY_ENABLE)
         try:
             while True:
                 self.draw(screen)
-                key = screen.get_wch()
+                key = read_editor_key(screen)
                 editor = self.editor
-                if key == "\x13":
+                if key == "save":
                     self.save_editor()
                     return
-                if key == "\x1b":
+                if key == "cancel":
                     if needs_discard_confirmation(original, editor.text):
                         curses.curs_set(0)
-                        if not self.confirm_discard(screen):
+                        _write_tty(KITTY_DISABLE)  # the confirm modal reads legacy keys
+                        confirmed = self.confirm_discard(screen)
+                        _write_tty(KITTY_ENABLE)
+                        if not confirmed:
                             curses.curs_set(1)
                             continue
                     self.status = "Comment edit cancelled"
                     return
-                action = _EDITOR_KEYS.get(key)
+                action = _EDITOR_ACTIONS.get(key)
                 if action is not None:
                     action(editor)
-                elif isinstance(key, str) and key.isprintable():
+                elif len(key) == 1:
                     editor.insert(key)
         finally:
+            _write_tty(KITTY_DISABLE)
+            curses.nl()
             self.editor = None
             curses.curs_set(0)
 

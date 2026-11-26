@@ -39,7 +39,8 @@ from occ.transcript import (
     limit_transcript_blocks,
     transcript_max_lines,
 )
-from occ.ui import _EDITOR_KEYS, Composer
+from occ.keys import decode_editor_key
+from occ.ui import _EDITOR_ACTIONS, Composer
 
 
 class ComposerTests(unittest.TestCase):
@@ -746,7 +747,8 @@ class ComposerTests(unittest.TestCase):
         self.assertEqual((buffer.row, buffer.col), (1, 0))
 
     def test_ctrl_u_is_bound_in_the_comment_box(self):
-        self.assertIs(_EDITOR_KEYS["\x15"], TextBuffer.clear_line)
+        self.assertEqual(decode_editor_key("\x15"), "clear_line")
+        self.assertIs(_EDITOR_ACTIONS["clear_line"], TextBuffer.clear_line)
 
     def test_text_buffer_backspace_at_start_does_nothing(self):
         buffer = TextBuffer("x")

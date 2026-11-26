@@ -33,8 +33,9 @@ COMPOSER_HELP: list[Section] = [
     (
         "While writing a comment",
         [
-            ("Ctrl+S", "save and close the box"),
-            ("Enter", "new line"),
+            ("Enter / Ctrl+S", "save and close the box"),
+            ("Shift+Enter", "new line (Option+Enter or Ctrl+J also work)"),
+            ("Ctrl/Option+←/→", "move by word"),
             ("Ctrl+U", "clear the current line"),
             ("Esc", "cancel (asks first when you changed it)"),
         ],
