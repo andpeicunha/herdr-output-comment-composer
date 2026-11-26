@@ -80,6 +80,19 @@ While navigating:
 Closing asks first when there are comments you have not sent (`y` closes, `n`,
 `Enter` or `Esc` go back). The composer closes right away when there are none.
 
+Mouse (review view and comment box; not the modals):
+
+| Mouse | Action |
+| --- | --- |
+| Left click on a block | Select it (moves the cursor) |
+| Right click on a block | Comment on it, same as `c` (Herdr captures this one, so it may not reach OCC) |
+| Ctrl+click or Option+click | Comment on line |
+| Ctrl+click another line while editing | Saves the comment and moves to that line |
+| Wheel | Scroll up / down |
+
+Mouse is on by default and off on WSL. Set `OCC_MOUSE=off` (or `on`) to override.
+While it is on, hold `Shift` (Ghostty: `Shift`) to select text with the terminal.
+
 While the comment box is open:
 
 ![The comment box open at the bottom of the composer, with its key hints](docs/comment-box.png)
@@ -115,6 +128,7 @@ An environment variable with the same name, set where Herdr runs, overrides it.
 | --- | --- | --- |
 | `OCC_MAX_LINES` | `500` | Transcript lines to load |
 | `OCC_SIGNATURE` | unset | Signature line appended to the sent prompt, e.g. `@your-handle` |
+| `OCC_MOUSE` | `on` (`off` on WSL) | Mouse clicks and wheel in the review view: `on` or `off` |
 | `OCC_THEME` | `herdr-dark` | Shared viewer theme: `herdr-dark`, `midnight`, `paper`, or `terminal` |
 
 Press `t` to cycle through and save the themes. Set `OCC_THEME=terminal` in

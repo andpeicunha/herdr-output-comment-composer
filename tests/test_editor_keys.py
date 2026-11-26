@@ -2,7 +2,7 @@ import curses
 import unittest
 
 from occ.editor import TextBuffer
-from occ.keys import decode_editor_key as d
+from occ.keys import decode_editor_key as d, read_editor_key
 
 
 def buf(text, row, col):
@@ -113,6 +113,41 @@ class DecodeTests(unittest.TestCase):
     def test_unknown_sequences_are_ignored(self):
         for seq in ("[99;9u", "[200~", "[1;5Z", "[", "[1;", "x", "OP"):
             self.assertEqual(d("\x1b", list(seq)), "ignore", seq)
+
+    def test_mouse_key_decodes_to_mouse(self):
+        self.assertEqual(d(curses.KEY_MOUSE), "mouse")
+
+    def test_raw_mouse_reports_are_ignored_not_cancel(self):
+        # SGR report (ESC [ < b ; x ; y M/m) that reached the decoder unparsed.
+        self.assertEqual(d("\x1b", list("[<0;10;5M")), "ignore")
+        self.assertEqual(d("\x1b", list("[<0;10;5m")), "ignore")
+        self.assertEqual(d("\x1b", list("[M")), "ignore")
+
+
+class _FakeScreen:
+    """Feeds queued keys to read_editor_key; get_wch raises curses.error when empty."""
+
+    def __init__(self, keys):
+        self.keys = list(keys)
+
+    def timeout(self, _ms):
+        pass
+
+    def get_wch(self):
+        if not self.keys:
+            raise curses.error
+        return self.keys.pop(0)
+
+
+class ReadEditorKeyTests(unittest.TestCase):
+    def test_legacy_mouse_report_payload_is_dropped(self):
+        # ESC [ M then 3 payload bytes (here " ", "!", "x"); none may become text or cancel.
+        screen = _FakeScreen(["\x1b", "[", "M", " ", "!", "x", "a"])
+        self.assertEqual(read_editor_key(screen), "ignore")
+        self.assertEqual(read_editor_key(screen), "a")
+
+    def test_mouse_key_is_returned_as_action(self):
+        self.assertEqual(read_editor_key(_FakeScreen([curses.KEY_MOUSE])), "mouse")
 
 
 if __name__ == "__main__":

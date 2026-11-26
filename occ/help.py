@@ -17,6 +17,14 @@ COMPOSER_HELP: list[Section] = [
         ],
     ),
     (
+        "Mouse",
+        [
+            ("left click", "select that block (moves the cursor)"),
+            ("Ctrl+click or Option+click", "comment on line"),
+            ("wheel", "scroll up / down (OCC_MOUSE=off turns the mouse off)"),
+        ],
+    ),
+    (
         "Select and copy",
         [
             ("⇧↑ ⇧↓", "select several blocks while you move"),
@@ -38,6 +46,7 @@ COMPOSER_HELP: list[Section] = [
             ("Ctrl/Option+←/→", "move by word"),
             ("Ctrl+U", "clear the current line"),
             ("Esc", "cancel (asks first when you changed it)"),
+            ("Ctrl+click another line", "saves and moves to it"),
         ],
     ),
     (

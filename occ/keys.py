@@ -141,6 +141,8 @@ def decode_editor_key(key: str | int, rest: list[str | int] | tuple = (), name: 
     integer key (e.g. b"kLFT5").
     """
     rest = list(rest)
+    if key == curses.KEY_MOUSE:
+        return "mouse"
     if key != "\x1b":
         if isinstance(key, int) and name in _NAMED_ACTIONS:
             return _NAMED_ACTIONS[name]
@@ -197,6 +199,15 @@ def read_editor_key(screen: curses.window) -> str | None:
                     break
                 if len(rest) > 1 and isinstance(extra, str) and 0x40 <= ord(extra) <= 0x7E:
                     break
+            if rest == ["[", "M"]:
+                # Legacy X10 mouse report (ESC [ M + 3 bytes) that ncurses did not parse:
+                # drop its payload so the bytes are never read as text or as a cancel.
+                for _ in range(3):
+                    try:
+                        screen.get_wch()
+                    except curses.error:
+                        break
+                return "ignore"
         finally:
             screen.timeout(-1)
     action = decode_editor_key(key, rest, name)

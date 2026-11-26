@@ -52,6 +52,26 @@ def selected_theme() -> str:
     return normalize_theme(setting("OCC_THEME", DEFAULT_THEME).strip())
 
 
+def running_on_wsl() -> bool:
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        with open("/proc/version", encoding="utf-8") as source:
+            return "microsoft" in source.read().lower()
+    except OSError:
+        return False
+
+
+def mouse_enabled() -> bool:
+    """OCC_MOUSE on/off; unset means on, except on WSL where mouse input misbehaves."""
+    value = setting("OCC_MOUSE", "").strip().lower()
+    if value in ("0", "off", "false", "no"):
+        return False
+    if value in ("1", "on", "true", "yes"):
+        return True
+    return not running_on_wsl()
+
+
 def save_theme(theme: str) -> bool:
     """Persist a supported theme without dropping unrelated plugin settings."""
     theme = normalize_theme(theme)

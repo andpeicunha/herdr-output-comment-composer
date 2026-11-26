@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import curses
+import contextlib
 import os
 import termios
 import time
@@ -21,6 +22,10 @@ from herdr_shared_ui.mermaid import (
 from .editor import TextBuffer, needs_close_confirmation, needs_discard_confirmation
 from .refocus import install_redraw_handler, register_pane, unregister_pane
 from .keys import ALT_DOWN, ALT_UP, KITTY_DISABLE, KITTY_ENABLE, read_editor_key, read_key
+from .mouse import (
+    WHEEL_STEP, classify_mouse, click_action, edit_click_action, read_mouse, row_to_line,
+    set_mouse,
+)
 from .help import COMPOSER_HELP, clamp_scroll, help_layout
 from .herdr_io import copy_text_to_clipboard, fetch_snapshot, send_comments
 from .layout import (
@@ -47,7 +52,7 @@ from .markdown import (
     split_code_fences,
 )
 from .transcript import fetch_transcript, load_meta
-from .settings import next_theme, save_theme, selected_theme
+from .settings import mouse_enabled, next_theme, save_theme, selected_theme
 
 
 # Open comment box: top divider, three text rows, and the frame's bottom edge.
@@ -99,11 +104,14 @@ class Composer:
         # Layout from the last draw, used to page by screen rows.
         self.display_rows: list[tuple[str, int, str]] = []
         self.visible_rows = 1
+        self.top = 0
+        self.mouse = mouse_enabled()
         self.mermaid_cursor_targets: list[int] = []
 
     def run(self, screen: curses.window) -> None:
         curses.curs_set(0)
         screen.keypad(True)
+        self.mouse_on(True)
         self.setup_colors()
         self.draw_loading(screen)
         started = time.perf_counter()
@@ -130,8 +138,13 @@ class Composer:
         while True:
             self.draw(screen)
             key = read_key(screen)
+            if key == curses.KEY_MOUSE:
+                self.handle_mouse(screen)
+                continue
             if key in (ord("q"), 27):
-                if self.request_close(screen, escape=key == 27):
+                with self.mouse_paused():
+                    closing = self.request_close(screen, escape=key == 27)
+                if closing:
                     return
                 continue
             if key in (curses.KEY_SR, curses.KEY_SF):
@@ -162,7 +175,7 @@ class Composer:
             elif key == ord("G"):
                 self.cursor = len(self.lines) - 1
             elif key == ord("c"):
-                self.edit_comment(screen)
+                self.open_comment(screen)
             elif key == ord("y"):
                 self.copy_selection()
             elif key == ord("t"):
@@ -173,21 +186,72 @@ class Composer:
                     self.status = "Current block is not inside a Mermaid diagram"
                 else:
                     height, width = screen.getmaxyx()
-                    show_mermaid_viewer(
-                        screen,
-                        source,
-                        width=max(1, width - 4),
-                        style={
-                            "border": self.style("pane_border"),
-                            "title": self.style("pane_title"),
-                            "muted": self.style("muted"),
-                        },
-                    )
+                    with self.mouse_paused():
+                        show_mermaid_viewer(
+                            screen,
+                            source,
+                            width=max(1, width - 4),
+                            style={
+                                "border": self.style("pane_border"),
+                                "title": self.style("pane_title"),
+                                "muted": self.style("muted"),
+                            },
+                        )
             elif key == ord("?"):
-                self.show_help(screen)
+                with self.mouse_paused():
+                    self.show_help(screen)
             elif key == ord("s"):
-                if self.submit(screen):
+                with self.mouse_paused():
+                    sent = self.submit(screen)
+                if sent:
                     return
+
+    def mouse_on(self, on: bool) -> None:
+        if self.mouse:
+            set_mouse(on)
+
+    @contextlib.contextmanager
+    def mouse_paused(self):
+        """Mouse reporting off (editor, modals); back on afterwards."""
+        self.mouse_on(False)
+        try:
+            yield
+        finally:
+            self.mouse_on(True)
+
+    def handle_mouse(self, screen: curses.window) -> None:
+        event = read_mouse()
+        if event is None or not self.mouse:
+            return
+        _x, y, bstate = event
+        kind = classify_mouse(bstate)
+        if kind in ("wheel_up", "wheel_down"):
+            self.clear_selection()
+            step = -WHEEL_STEP if kind == "wheel_up" else WHEEL_STEP
+            self.cursor = page_target(
+                self.display_rows, self.mermaid_cursor_targets[self.cursor], step
+            )
+            self.cursor = self.cursor_for_visual(self.cursor)
+            return
+        if kind not in ("click", "right", "modified_click"):
+            return
+        # Map the row with the layout on screen now, before the cursor moves.
+        visual = row_to_line(y, self.top, self.visible_rows, self.display_rows)
+        target = None if visual is None else self.cursor_for_visual(visual)
+        action = click_action(kind, target)
+        if action == "ignore":
+            return
+        self.clear_selection()
+        self.cursor = target
+        if action == "open":
+            self.open_comment(screen)
+
+    def cursor_for_visual(self, visual: int) -> int:
+        """Block index whose visual (Mermaid-remapped) line is ``visual``."""
+        return next(
+            (i for i, t in enumerate(self.mermaid_cursor_targets) if t == visual),
+            min(visual, len(self.lines) - 1),
+        )
 
     @property
     def has_selection(self) -> bool:
@@ -283,6 +347,7 @@ class Composer:
         self.visible_rows = available
         top = max(0, selected_row - available // 2)
         top = min(top, max(0, len(rows) - available))
+        self.top = top
 
         self.draw_header(screen, len(rows), available, top, inner_width)
         self.draw_scrollbar(screen, len(rows), available, top, border_attr)
@@ -584,7 +649,15 @@ class Composer:
             self.comment_spans.pop(self.cursor, None)
             self.status = f"Comment removed from block {self.cursor + 1}"
 
-    def edit_comment(self, screen: curses.window) -> None:
+    def open_comment(self, screen: curses.window) -> None:
+        """Edit the current block; a modified click inside the box moves to the clicked block."""
+        target = self.edit_comment(screen)
+        while target is not None:
+            self.cursor = target
+            target = self.edit_comment(screen)
+
+    def edit_comment(self, screen: curses.window) -> int | None:
+        """Run the comment box. Return the block to open next, or None when the box closes."""
         selection = self.current_selection() if self.has_selection else None
         if selection:
             self.cursor = selection[0]
@@ -592,6 +665,7 @@ class Composer:
         if selection:
             self.span_end = selection[1]
         self.selection_anchor = None
+        # Mouse stays on: a modified click saves and moves; the modals turn it off themselves.
         curses.curs_set(1)
         curses.nonl()  # Enter must arrive as "\r", distinct from Ctrl+J ("\n")
         _write_tty(KITTY_ENABLE)
@@ -602,18 +676,25 @@ class Composer:
                 editor = self.editor
                 if key == "save":
                     self.save_editor()
-                    return
+                    return None
+                if key == "mouse":
+                    target = self.editor_click_target()
+                    if target is not None:
+                        self.save_editor()
+                        return target
+                    continue
                 if key == "cancel":
                     if needs_discard_confirmation(original, editor.text):
                         curses.curs_set(0)
                         _write_tty(KITTY_DISABLE)  # the confirm modal reads legacy keys
-                        confirmed = self.confirm_discard(screen)
+                        with self.mouse_paused():
+                            confirmed = self.confirm_discard(screen)
                         _write_tty(KITTY_ENABLE)
                         if not confirmed:
                             curses.curs_set(1)
                             continue
                     self.status = "Comment edit cancelled"
-                    return
+                    return None
                 action = _EDITOR_ACTIONS.get(key)
                 if action is not None:
                     action(editor)
@@ -624,6 +705,21 @@ class Composer:
             curses.nl()
             self.editor = None
             curses.curs_set(0)
+            self.mouse_on(True)
+
+    def editor_click_target(self) -> int | None:
+        """Block to open for a mouse event while the comment box is open; None to ignore it."""
+        event = read_mouse() if self.mouse else None
+        if event is None:
+            return None
+        _x, y, bstate = event
+        kind = classify_mouse(bstate)
+        if kind is None:
+            return None
+        # Layout of the last draw, which already has the comment box on screen.
+        visual = row_to_line(y, self.top, self.visible_rows, self.display_rows)
+        target = None if visual is None else self.cursor_for_visual(visual)
+        return target if edit_click_action(kind, target) == "open" else None
 
     def show_help(self, screen: curses.window) -> None:
         """Modal listing every shortcut; it scrolls when the pane is short."""
