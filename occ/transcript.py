@@ -82,7 +82,7 @@ def codex_transcript_blocks(entries: list[dict]) -> list[tuple[str, str]]:
 def claude_transcript_blocks(entries: list[dict]) -> list[tuple[str, str]]:
     blocks: list[tuple[str, str]] = []
     for entry in entries:
-        if entry.get("isSidechain") or entry.get("isMeta"):
+        if entry.get("isSidechain") or entry.get("isMeta") or entry.get("isCompactSummary"):
             continue
         message = entry.get("message")
         if not isinstance(message, dict):
