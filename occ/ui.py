@@ -32,15 +32,12 @@ from .layout import (
     COMMENT_PREFIX,
     build_display_rows,
     content_rows_available,
-    cursor_after_scroll,
-    cursor_in_view,
     editor_cursor_position,
     editor_visual_rows,
     page_target,
     scroll_position_label,
     scrollbar_thumb,
     selection_bounds,
-    wheel_scroll,
 )
 from .markdown import (
     bold_segments,
@@ -108,8 +105,6 @@ class Composer:
         self.display_rows: list[tuple[str, int, str]] = []
         self.visible_rows = 1
         self.top = 0
-        # Viewport top set by the wheel; None means the view centres on the cursor.
-        self.scroll_top: int | None = None
         self.mouse = mouse_enabled()
         self.mermaid_cursor_targets: list[int] = []
 
@@ -146,8 +141,6 @@ class Composer:
             if key == curses.KEY_MOUSE:
                 self.handle_mouse(screen)
                 continue
-            # Keyboard input recentres the view on the cursor, as before the wheel scrolled it.
-            self.scroll_top = None
             if key in (ord("q"), 27):
                 with self.mouse_paused():
                     closing = self.request_close(screen, escape=key == 27)
@@ -235,15 +228,11 @@ class Composer:
         if kind in ("wheel_up", "wheel_down"):
             self.clear_selection()
             step = -WHEEL_STEP if kind == "wheel_up" else WHEEL_STEP
-            new_top = wheel_scroll(self.top, step, len(self.display_rows), self.visible_rows)
-            self.scroll_top = new_top
-            visual = self.mermaid_cursor_targets[self.cursor]
-            moved = cursor_after_scroll(self.display_rows, new_top, self.visible_rows, visual, step)
-            if moved != visual:
-                self.cursor = self.cursor_for_visual(moved)
+            self.cursor = page_target(
+                self.display_rows, self.mermaid_cursor_targets[self.cursor], step
+            )
+            self.cursor = self.cursor_for_visual(self.cursor)
             return
-        # Clicks recentre the view on the cursor, as they did before the wheel scrolled it.
-        self.scroll_top = None
         if kind not in ("click", "right", "modified_click"):
             return
         # Map the row with the layout on screen now, before the cursor moves.
@@ -356,14 +345,8 @@ class Composer:
         available = content_rows_available(height, box_height)
         self.display_rows = rows
         self.visible_rows = available
-        if self.scroll_top is not None and cursor_in_view(
-            rows, self.scroll_top, available, visual_cursor
-        ):
-            top = self.scroll_top
-        else:
-            self.scroll_top = None
-            top = max(0, selected_row - available // 2)
-        top = min(max(0, top), max(0, len(rows) - available))
+        top = max(0, selected_row - available // 2)
+        top = min(top, max(0, len(rows) - available))
         self.top = top
 
         self.draw_header(screen, len(rows), available, top, inner_width)

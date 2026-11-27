@@ -130,41 +130,6 @@ def page_target(rows: list[tuple[str, int, str]], cursor: int, delta_rows: int) 
     return target
 
 
-def wheel_scroll(top: int, delta: int, total_rows: int, visible: int) -> int:
-    """Return ``top`` moved by ``delta`` display rows, clamped to the scrollable range."""
-    return min(max(0, top + delta), max(0, total_rows - visible))
-
-
-def cursor_in_view(
-    rows: list[tuple[str, int, str]], top: int, visible: int, cursor: int
-) -> bool:
-    """True when a non-spacer row of the block ``cursor`` (a visual line) is on screen."""
-    return any(
-        kind != "spacer" and line_index == cursor
-        for kind, line_index, _text in rows[top : top + visible]
-    )
-
-
-def cursor_after_scroll(
-    rows: list[tuple[str, int, str]], top: int, visible: int, cursor: int, delta: int
-) -> int:
-    """Visual line the cursor should use after the view scrolled by ``delta`` rows.
-
-    Keeps ``cursor`` while one of its rows is on screen. Otherwise returns the first block
-    shown when scrolling down (``delta > 0``) or the last one when scrolling up, preferring
-    blocks whose start ("line") row is shown. Returns ``cursor`` when nothing is shown.
-    """
-    if cursor_in_view(rows, top, visible, cursor):
-        return cursor
-    shown = rows[top : top + visible]
-    candidates = [line for kind, line, _text in shown if kind == "line"]
-    if not candidates:
-        candidates = [line for kind, line, _text in shown if kind != "spacer"]
-    if not candidates:
-        return cursor
-    return candidates[0] if delta > 0 else candidates[-1]
-
-
 def scrollbar_thumb(total_rows: int, visible_rows: int, top: int) -> tuple[int, int] | None:
     """Return the thumb's (start, size) in the track, or None when nothing scrolls."""
     if visible_rows <= 0 or total_rows <= visible_rows:
