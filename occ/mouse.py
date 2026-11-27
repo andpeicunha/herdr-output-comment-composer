@@ -5,7 +5,7 @@ import curses
 
 # Rows above the transcript: top border, title bar, divider.
 CONTENT_TOP = 3
-WHEEL_STEP = 3  # display rows moved per wheel notch
+WHEEL_STEP = 1  # display rows moved per wheel notch
 
 _WHEEL_UP = getattr(curses, "BUTTON4_PRESSED", 0x10000)
 # ncurses 6 (mouse v2) reports wheel-down as BUTTON5_PRESSED (0x200000). The macOS system
