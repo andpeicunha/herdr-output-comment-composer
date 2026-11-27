@@ -3,7 +3,7 @@ import os
 import unittest
 from unittest import mock
 
-from occ import settings
+from occ import mouse, settings
 from occ.mouse import classify_mouse, click_action, edit_click_action, row_to_line
 
 ROWS = [
@@ -117,8 +117,20 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(classify_mouse(curses.BUTTON3_PRESSED), "right")
         self.assertEqual(classify_mouse(curses.BUTTON3_CLICKED), "right")
         self.assertEqual(classify_mouse(curses.BUTTON4_PRESSED), "wheel_up")
-        self.assertEqual(classify_mouse(0x200000), "wheel_down")
+        self.assertEqual(classify_mouse(mouse._WHEEL_DOWN), "wheel_down")
         self.assertIsNone(classify_mouse(0))
+
+
+class WheelDownConstantTest(unittest.TestCase):
+    def test_wheel_constants_classify(self):
+        self.assertEqual(classify_mouse(mouse._WHEEL_DOWN), "wheel_down")
+        self.assertEqual(classify_mouse(mouse._WHEEL_UP), "wheel_up")
+
+    def test_wheel_down_uses_available_ncurses_name(self):
+        expected = getattr(curses, "BUTTON5_PRESSED", None)
+        if expected is None:
+            expected = getattr(curses, "REPORT_MOUSE_POSITION", 0x8000000)
+        self.assertEqual(mouse._WHEEL_DOWN, expected)
 
 
 class MouseSettingTest(unittest.TestCase):

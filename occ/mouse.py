@@ -8,8 +8,14 @@ CONTENT_TOP = 3
 WHEEL_STEP = 3  # display rows moved per wheel notch
 
 _WHEEL_UP = getattr(curses, "BUTTON4_PRESSED", 0x10000)
-# ncurses 6 reports wheel-down as BUTTON5_PRESSED (0x200000); older builds lack the name.
-_WHEEL_DOWN = getattr(curses, "BUTTON5_PRESSED", 0x200000)
+# ncurses 6 (mouse v2) reports wheel-down as BUTTON5_PRESSED (0x200000). The macOS system
+# ncurses 6.0 (mouse v1 ABI, used by Apple CLT python3) has no BUTTON5 name, and 0x200000 there
+# is BUTTON4_DOUBLE_CLICKED, so wheel-down arrives as REPORT_MOUSE_POSITION (0x8000000).
+_WHEEL_DOWN = (
+    curses.BUTTON5_PRESSED
+    if hasattr(curses, "BUTTON5_PRESSED")
+    else getattr(curses, "REPORT_MOUSE_POSITION", 0x8000000)
+)
 _CLICK = (
     getattr(curses, "BUTTON1_PRESSED", 0x2)
     | getattr(curses, "BUTTON1_CLICKED", 0x4)
