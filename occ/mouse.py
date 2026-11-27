@@ -5,7 +5,6 @@ import curses
 
 # Rows above the transcript: top border, title bar, divider.
 CONTENT_TOP = 3
-WHEEL_STEP = 1  # display rows moved per wheel notch
 
 _WHEEL_UP = getattr(curses, "BUTTON4_PRESSED", 0x10000)
 # ncurses 6 (mouse v2) reports wheel-down as BUTTON5_PRESSED (0x200000). The macOS system
@@ -41,6 +40,11 @@ def row_to_line(
         return None
     kind, line_index, _text = rows[index]
     return None if kind == "spacer" else line_index
+
+
+def wheel_allowed(now: float, last: float | None, interval: float) -> bool:
+    """True when a wheel event at ``now`` is at least ``interval`` seconds after the last accepted one."""
+    return last is None or now - last >= interval
 
 
 def click_action(kind: str, target: int | None) -> str:

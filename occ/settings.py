@@ -1,6 +1,7 @@
 """User settings: environment variables first, then ``config.env`` in the plugin config dir."""
 from __future__ import annotations
 
+import math
 import os
 import tempfile
 
@@ -70,6 +71,20 @@ def mouse_enabled() -> bool:
     if value in ("1", "on", "true", "yes"):
         return True
     return not running_on_wsl()
+
+
+WHEEL_INTERVAL_DEFAULT_MS = 60.0
+
+
+def wheel_interval_ms() -> float:
+    """OCC_WHEEL_INTERVAL_MS: minimum gap between wheel steps; invalid, negative or non-finite uses 60."""
+    try:
+        value = float(setting("OCC_WHEEL_INTERVAL_MS", "").strip())
+    except ValueError:
+        return WHEEL_INTERVAL_DEFAULT_MS
+    if not math.isfinite(value) or value < 0:
+        return WHEEL_INTERVAL_DEFAULT_MS
+    return value
 
 
 def save_theme(theme: str) -> bool:

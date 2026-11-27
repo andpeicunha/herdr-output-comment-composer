@@ -23,8 +23,8 @@ from .editor import TextBuffer, needs_close_confirmation, needs_discard_confirma
 from .refocus import install_redraw_handler, register_pane, unregister_pane
 from .keys import ALT_DOWN, ALT_UP, KITTY_DISABLE, KITTY_ENABLE, read_editor_key, read_key
 from .mouse import (
-    WHEEL_STEP, classify_mouse, click_action, edit_click_action, read_mouse, row_to_line,
-    set_mouse,
+    classify_mouse, click_action, edit_click_action, read_mouse, row_to_line, set_mouse,
+    wheel_allowed,
 )
 from .help import COMPOSER_HELP, clamp_scroll, help_layout
 from .herdr_io import copy_text_to_clipboard, fetch_snapshot, send_comments
@@ -52,7 +52,7 @@ from .markdown import (
     split_code_fences,
 )
 from .transcript import fetch_transcript, load_meta
-from .settings import mouse_enabled, next_theme, save_theme, selected_theme
+from .settings import mouse_enabled, next_theme, save_theme, selected_theme, wheel_interval_ms
 
 
 # Open comment box: top divider, three text rows, and the frame's bottom edge.
@@ -106,6 +106,9 @@ class Composer:
         self.visible_rows = 1
         self.top = 0
         self.mouse = mouse_enabled()
+        # Wheel throttle: minimum seconds between accepted wheel steps.
+        self.wheel_interval = wheel_interval_ms() / 1000
+        self.last_wheel: float | None = None
         self.mermaid_cursor_targets: list[int] = []
 
     def run(self, screen: curses.window) -> None:
@@ -227,11 +230,15 @@ class Composer:
         kind = classify_mouse(bstate)
         if kind in ("wheel_up", "wheel_down"):
             self.clear_selection()
-            step = -WHEEL_STEP if kind == "wheel_up" else WHEEL_STEP
-            self.cursor = page_target(
-                self.display_rows, self.mermaid_cursor_targets[self.cursor], step
-            )
-            self.cursor = self.cursor_for_visual(self.cursor)
+            now = time.monotonic()
+            if not wheel_allowed(now, self.last_wheel, self.wheel_interval):
+                return
+            self.last_wheel = now
+            # One block per accepted notch, exactly like ↑/↓.
+            if kind == "wheel_up":
+                self.cursor = max(0, self.cursor - 1)
+            else:
+                self.cursor = min(len(self.lines) - 1, self.cursor + 1)
             return
         if kind not in ("click", "right", "modified_click"):
             return

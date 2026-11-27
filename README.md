@@ -129,6 +129,7 @@ An environment variable with the same name, set where Herdr runs, overrides it.
 | `OCC_MAX_LINES` | `500` | Transcript lines to load |
 | `OCC_SIGNATURE` | unset | Signature line appended to the sent prompt, e.g. `@your-handle` |
 | `OCC_MOUSE` | `on` (`off` on WSL) | Mouse clicks and wheel in the review view: `on` or `off` |
+| `OCC_WHEEL_INTERVAL_MS` | `60` | Minimum milliseconds between wheel steps; each accepted step moves one block like `↑`/`↓`. `0` disables the throttle |
 | `OCC_THEME` | `herdr-dark` | Shared viewer theme: `herdr-dark`, `midnight`, `paper`, or `terminal` |
 
 Press `t` to cycle through and save the themes. Set `OCC_THEME=terminal` in
